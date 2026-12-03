@@ -1,0 +1,199 @@
+============================================================
+移交（handover）功能交付核对与实测记录
+日期：2026-12-03（UTC）
+环境：Linux 7.0 / Python 3.11.2（本机用户态安装 requirements.txt 固定版本：
+      fastapi 0.115.6 / uvicorn 0.34.0 / python-multipart 0.0.20）
+============================================================
+
+1. 代码改动核对
+------------------------------------------------------------
+新增 app/handover.py（602 行）：
+  - POST 导出包构建：按回执名单从不可变 cells / receipt_cells 重算实领格，
+    交叉核对 result_count 与 snapshot_sha256，输出自描述包
+    （package_format=sea-ice-handover/1、package_id、source_station、
+      每条含 receipt/date/version/window/result_count/snapshot_sha256/cells）。
+  - 导入校验：JSON 结构、回执号格式、真实日历日、整数版号/格数、
+    窗口经 core.build_window 全量校验（纬度闭区间、span 1..360、360 归一化）、
+    格数 == cells 去重归一化数、SHA-256 按服务端同一规范化算法重算、
+    每个实领格必须落在声明窗口内、包内同号重复内容冲突检测。
+  - 冲突比对：与库内同号回执的 日期/版号/窗口/格数/摘要/实领格 map 全量比较；
+    完全一致 -> reused 沿用；任一差异 -> 409 HANDOVER_CONFLICT 并列出差异字段。
+  - 原子导入：db.session 单事务，校验/冲突阶段不写库；插入 receipts
+    （origin='handover', version_id=NULL, version_no=旧站版号）+ receipt_cells
+    + handover_imports 审计；任何异常回滚，整包一条不写。
+改动 app/db.py：
+  - receipts 增加 version_no/origin/source_station/package_id，version_id 放开可空；
+  - 新表 receipt_cells（移交回执实领格，WITHOUT ROWID，FK 级联）；
+  - 新表 handover_imports（成功导入审计）；
+  - init_db 内置 1.0 旧库迁移：旧 receipts 改名 receipts_legacy -> 建新高表 ->
+    回填 version_no（join archives）与 origin='local' -> 搬 15 条旧回执 -> 删旧表。
+改动 app/service.py：
+  - create_receipt 写入 version_no；
+  - 新增 receipt_baseline_map()：local 回执从钉住版本重算，handover 回执从
+    receipt_cells 读取并核对格数；
+  - build_delta 的 base 增加 version/version_id/origin/source_station/snapshot_sha256。
+改动 app/main.py：
+  - 新增 POST /api/v1/handover/export、POST /api/v1/handover/import、
+    GET /api/v1/handover/imports（及 /api/handover/* 别名）；
+  - GET /api/v1/receipts/{id} 暴露 version/origin/source_station/package_id；
+  - /api/v1/ice 的增量基准改走 receipt_baseline_map（原接口、原回执不变）；
+  - 根索引与模块文档更新；版本 1.0.0 -> 1.1.0。
+改动 docker-compose.yml：
+  - 单服务 -> ice-old（宿主 8081->容器 8080，STATION_ID=shore-old-01，
+    命名卷 sea-ice-old-data:/data）与 ice-new（宿主 8082->8080，
+    STATION_ID=shore-new-01，命名卷 sea-ice-new-data:/data），
+    同一镜像 sea-ice-cache-api:1.1.0、同一 Dockerfile、各自健康检查。
+新增 scripts/handover_test.py（73 项断言，纯标准库）、
+     scripts/handover_demo.sh（21 步 curl 演示 + continue 重启复核模式）。
+未改 app/core.py 与 scripts/self_test.py（原有 63 项协议断言保持不变并全部通过）。
+
+2. Docker Compose 配置核对（本沙箱无 docker/dockerd、无 /var/run/docker.sock、
+   用户命名空间被禁 unshare -Ur -> Operation not permitted，无法真正起容器；
+   与上一基线环境限制相同）
+------------------------------------------------------------
+使用官方 Docker Compose v2.32.4 二进制（github release 资产，
+sha 下载完整 64,694,701 字节，`Docker Compose version v2.32.4`）执行：
+
+  $ /tmp/icebootstrap/docker-compose-bin -f /workspace/docker-compose.yml config
+  CONFIG EXIT=0
+  $ ... config --quiet
+  COMPOSE CONFIG QUIET OK
+
+渲染结果关键拓扑（/tmp/icerun/compose_config_render.yml）：
+  service ice-new  container_name: sea-ice-new   published "8082" target 8080
+                   DB_PATH=/data/ice.db  STATION_ID=shore-new-01
+                   volume source: ice-new-data -> target: /data
+  service ice-old  container_name: sea-ice-old   published "8081" target 8080
+                   DB_PATH=/data/ice.db  STATION_ID=shore-old-01
+                   volume source: ice-old-data -> target: /data
+  volumes: sea-ice-new-data (name: sea-ice-new-data)
+           sea-ice-old-data (name: sea-ice-old-data)
+  image: sea-ice-cache-api:1.1.0；两服务均带 healthcheck（python urllib /healthz）、
+  restart: unless-stopped、build context=. dockerfile=Dockerfile。
+YAML 锚点合并（x-ice-app / &ice-env）渲染正确，无插值/结构错误。
+Dockerfile 未改动（python:3.11-slim、非 root uid 10001、COPY app ./app，
+新增 app/handover.py 随 app 目录自动入镜）。
+
+3. 双实例真实端到端实测（用两个 uvicorn 进程 + 两个独立 SQLite 文件，
+   与容器内 DB_PATH=/data/ice.db + 独立卷是同一套 app/db 代码与持久化机制）
+------------------------------------------------------------
+  OLD: DB_PATH=/tmp/icerun/old.db STATION_ID=shore-old-01
+       uvicorn app.main:app --port 8091   (healthz version=1.1.0, 日志无 traceback)
+  NEW: DB_PATH=/tmp/icerun/new.db STATION_ID=shore-new-01
+       uvicorn app.main:app --port 8092   (healthz version=1.1.0, 日志无 traceback)
+
+3a. 移交断言套件 scripts/handover_test.py（每次运行用唯一 UTC 日期，可重复）
+  首次完整运行：全部断言通过：73 项检查成功，0 失败
+  对演示后持久化库第二次运行：73/73 通过（/tmp/icerun/handover_test_run2.log）
+  交付存档运行：docs/handover_test_output.txt 末行
+    “全部断言通过：73 项检查成功，0 失败”
+  覆盖要点：
+    - 旧站造 R1(2099-D1 v1/W1,11格)、R2(D1 v2/W1)、R3(D2 v1/W2,17格)；
+    - 导出包字段齐全，三条目实领格 map 与期望逐格相等、摘要独立重算一致，
+      R1/R2/R3 版号分别 1/2/1；未知回执 404、空名单/非法号 400；
+    - 导入前 NEW 上 R1 404，NEW /days 不含包内日期（移交不发布日档）；
+    - 整包导入 3 imported；R1/R2/R3 在 NEW 为 origin=handover、
+      version_id=null、version 为旧站版号、source_station/package_id 正确；
+    - 同包重导 0 imported / 3 reused（内容完全一致沿用），审计追加事件；
+    - 8 类校验失败（篡改格值致摘要不符、格数不符、span=0、格点出窗、
+      空 receipts、JSON 数组顶层、非法 JSON、错误包格式）均 4xx 且不写库、
+      不产生审计；
+    - 冲突包（R1 改值且摘要重算自洽）+ 包内夹带探针回执
+      rcpt_atomicprobe0001 -> 409 HANDOVER_CONFLICT；随后探针 404、
+      R1 摘要不变、审计条数不变 = 整包原子回滚；
+    - NEW 发布自己的 D1（内容=修正版 CSV）与 D2，两个唯一日期首版版号均为 1，
+      与 R1 旧站版号相同；
+    - R1 原接口续取：目标 NEW D1 version=1/新 version_id，base.origin=handover、
+      base.version=1、base.version_id=null；增量恰为
+      add(70,352,8)/update(70,350,9)/remove(72,355)，summary 1/1/1/11；
+      船端应用后缓存 == NEW 无回执全量快照（11 格逐格相等）；
+    - NEW 签发的 RN1(origin=local, 钉 NEW D1) 续取 D2/W2：
+      11 add / 4 update / 5 remove / result 17，精确集合全部匹配，
+      应用后缓存 == D2/W2 全量快照（17 格）；
+    - RN2 重放空增量并签发 RN3；R1 重复使用结果不变；未知回执 404；
+      RN3 元数据 origin=local 钉 NEW D2；
+    - 移交回执 R3 对同内容 NEW D2 续取空增量、R2 对同内容 NEW D1 空增量
+      （证明基准只认包内实领格摘要，与两站 version_id/版号无关）；
+    - /api/handover/export|import 别名可用。
+
+3b. 附给使用者的 curl 演示 scripts/handover_demo.sh（全新库一轮，退出码 0）
+  完整记录：docs/handover_demo_output.txt（582 行）
+  关键实测：
+    步骤 6  导出包 package_id=handoff_691da7bddb060335893b7b2dc5db6fee，
+            receipt_count=3，三条目版号 1/2/1、格数 11/11/17、摘要齐全；
+    步骤 7  导入前 GET /receipts/R1 -> 404 UNKNOWN_RECEIPT；
+    步骤 8  导入 -> imported=3/reused=0，逐条 imported；
+    步骤 9  R1 在新站 origin=handover version=1 version_id=None；
+    步骤 10 同包重导 -> imported=0/reused=3；
+    步骤 11 审计列表含两次成功导入事件（3 imported；0 imported/3 reused）；
+    步骤 12 篡改格值 -> HTTP 400 HANDOVER_PACKAGE_INVALID；
+    步骤 13 自洽冲突包 -> HTTP 409 HANDOVER_CONFLICT conflict_count=1；
+    步骤 14 探针回执 rcpt_demoatomicprobe01 -> HTTP 404（整包回滚），R1 原样；
+    步骤 15 NEW 上传 2026-12-01 修正版样例 -> 新站版号也是 1（版号相同场景）；
+    步骤 17 R1 原回执续取返回完整 3 条增量与新回执 RN1；
+    步骤 18 船端应用增量后 11 格 == 新站 D1/W1 全量快照（ASSERT OK）；
+    步骤 19 RN1 续取 D2/W2 -> 11/4/5/17（ASSERT OK）并签发 RN2；
+    步骤 20 RN2 重放 -> 空增量，签发 RN3；
+    步骤 21 R1=origin handover version_id=None；RN3=origin local version_id=2。
+
+3c. 重启持久化复核（模拟 docker compose restart ice-new / 卷持久化）
+  杀掉 NEW 进程（PID 297），用同一 DB_PATH=/tmp/icerun/new.db 重启
+  （healthz 200，new_restart.log 无 traceback），执行
+  `OLD_BASE_URL=...8091 NEW_BASE_URL=...8092 STATE_FILE=/tmp/icerun/handover_state.json
+    bash scripts/handover_demo.sh continue` -> EXIT=0
+  记录：docs/handover_restart_output.txt（91 行）
+    - 重启后 GET /receipts/R1 仍 200（handover 回执与 receipt_cells 在 SQLite 文件中）；
+    - 重启前新站签发的 RN3 重放 D2/W2 -> 空增量 result_count=17（ASSERT OK）；
+    - 原移交回执 R1 重启后续取 D1/W1 -> 仍恰为 3 条增量 summary 1/1/1/11（ASSERT OK）。
+
+3d. 补充边界（手工 Python 驱动，全部 OK）
+  - 同一包内同一回执号出现两次且内容完全相同 -> 去重为 1 条，导入结果 reused=1；
+  - 在 NEW 上对已导入的 handover 回执再调 /handover/export（链式再移交）->
+    包条目 origin=handover、version=1、11 格、摘要与原包一致；
+  - 把该再导出包导回 OLD（OLD 上 R1 是 origin=local 同内容回执）-> reused=1/imported=0，
+    证明同内容跨方向/跨来源沿用规则一致。
+
+4. 原有功能回归（改动后未改 core/self_test，仍全量执行）
+------------------------------------------------------------
+  全新库 + 新代码（8090, DB=/tmp/icerun/regress.db）：
+    BASE_URL=http://127.0.0.1:8090 python3 scripts/self_test.py
+    -> 退出 0，63 项断言全部通过（/tmp/icerun/regress_selftest.log，63 PASS）。
+  旧库迁移回归：把交付的 data/ice.db（1.0 结构，9 archives / 7 day_heads /
+    15 receipts / 124 cells）复制到 /tmp/icerun/legacy.db，用新代码启动 8093：
+    - init_db 迁移成功：receipts 16 列（新增 version_no/origin/source_station/
+      package_id，version_id 可空），receipt_cells、handover_imports 建表；
+      15/15 旧回执回填 version_no 且 origin='local'，数据无丢失；
+    - 旧回执 rcpt_tLdoi7kvQj_Rnxt14yu_Mga6o819XXd2（钉 version_id=1, D1 v1/W1）
+      经 API 查询正常（version=1, origin=local）；
+    - 用它请求当前 D1（指针已在 v2, version_id=2）返回
+      add(70,352,8)/update(70,350,9)/remove(72,355)，base.version_id=1，
+      与基线行为完全一致；
+    - 对迁移库再跑 scripts/self_test.py -> 退出 0，63/63 通过
+      （/tmp/icerun/legacy_selftest.log）。
+  所有测试期间四个实例日志均无 traceback / 5xx（4xx 均为预期业务错误）。
+  Python 编译：python3 -m py_compile app/*.py scripts/handover_test.py OK；
+  bash -n scripts/handover_demo.sh OK；OpenAPI 规范路径 7 -> 10
+  （新增 3 个 /api/v1/handover/* 规范路径；别名不进 schema）。
+
+5. 仍未在本沙箱完成 / 需在有 Docker 的环境确认的事项
+------------------------------------------------------------
+  - 无法在此沙箱执行 `docker compose up --build`（无 docker 守护进程、
+    无 socket、禁用户命名空间）；容器镜像构建、容器内 healthcheck 与
+    `docker compose restart ice-new` 的真机容器流程未由我执行。
+    已做的等价核对：Compose v2.32.4 `config` 解析渲染退出 0；Dockerfile 为
+    标准 python:3.11-slim 且本次只新增 app 内模块（自动入镜）；
+    应用在与 requirements.txt 完全相同的固定依赖版本下以 uvicorn 实跑，
+    双实例 + 独立 SQLite 文件的全部移交/续取/重启断言均通过。
+    请在有 Docker 的环境执行：
+      docker compose up --build -d
+      docker compose ps                 # 两个实例均 healthy
+      bash scripts/handover_demo.sh     # 默认打 8081/8082
+      OLD_BASE_URL=http://127.0.0.1:8081 NEW_BASE_URL=http://127.0.0.1:8082 \
+        python3 scripts/handover_test.py
+      docker compose restart ice-new && bash scripts/handover_demo.sh continue
+  - 移交接口与原服务一样无认证/鉴权/TLS（题面未要求）；跨站打包/导入在真实
+    部署中应走可信网络或加网关鉴权，并对两个命名卷分别做备份。
+  - 移交包当前为同步全量 JSON（含实领格），未做压缩/分片/签名；
+    超大名单或超密格点未来可加批量分片与 HMAC 签名。
+  - 冲突策略为“整包拒绝、不做三方合并”（符合题面“任一回执冲突则整包退回”）；
+    运营上需由旧站修正名单或新站清理同号回执后重导。

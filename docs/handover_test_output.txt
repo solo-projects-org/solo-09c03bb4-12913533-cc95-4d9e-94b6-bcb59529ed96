@@ -1,0 +1,106 @@
+本次运行日期: D1=2099-08-28 D2=2099-08-29 D3=2099-08-30
+旧站 OLD 就绪: http://127.0.0.1:8091 (version=1.1.0)
+新站 NEW 就绪: http://127.0.0.1:8092 (version=1.1.0)
+
+[1] 旧站准备：D1 v1 首取 R1 → 换 v2 增量 R2 → D2/W2 增量 R3
+  PASS  OLD 上传 D1 v1 -> 201 且版号=1（唯一日期）
+  PASS  OLD 首次快照 200
+  PASS  R1 窗口实测格逐格等于期望（11 格）
+  PASS  R1 格式 rcpt_...
+  PASS  OLD D1 换版 -> version=2
+  PASS  OLD R1->v2 增量恰好 1/1/1 + 新回执 R2
+  PASS  OLD 上传 D2 -> 201 且版号=1
+  PASS  OLD R2->D2/W2 增量 summary 11/4/5/17
+
+[2] 旧站按名单打包 POST /api/v1/handover/export
+  PASS  导出 200 且包格式正确
+  PASS  包内回执号就是原回执号集合
+  PASS  每条目含 回执号/日期/版号/窗口/实领格/格数/快照摘要
+  PASS  R1 条目：D1/版号1/W1/格数11
+  PASS  R1 实领格 == 首次快照期望且摘要可重算核对
+  PASS  R2 条目：版号2、实领格 == 应用第一段增量后的 11 格、摘要一致
+  PASS  R3 条目：D2/版号1/W2/17 格、实领格与摘要一致
+  PASS  名单含未知回执 -> 404 UNKNOWN_RECEIPT 且列出 missing
+  PASS  空名单 -> 400 HANDOVER_LIST_EMPTY
+  PASS  非法回执号 -> 400 HANDOVER_BAD_RECEIPT
+
+[3] 新站导入前：原回执在新站不存在，且移交不产生日档
+  PASS  NEW 上 R1 导入前 -> 404 UNKNOWN_RECEIPT
+  PASS  NEW 日档列表不含包内 D1/D2（移交不发布日档）
+  PASS  NEW 上 D1 尚无日档 -> 404 DAY_NOT_FOUND
+
+[4] 新站整包导入
+  PASS  导入 200：3 imported / 0 reused
+  PASS  逐条结果均为 imported
+  PASS  导入后 R1 可查：origin=handover、版号1、version_id=null、来源站/包号/摘要
+  PASS  R2 元数据：handover / 版号2 / W1
+  PASS  R3 元数据：handover / D2 / 版号1 / W2
+  PASS  导入后 NEW 仍无 D1/D2 日档（确实不发布日档）
+  PASS  导入审计列表最新一条记录 3 imported
+
+[5] 同包再次导入：内容完全一致 → 全部沿用
+  PASS  重复导入 200：0 imported / 3 reused
+  PASS  沿用后 R1 摘要不变
+  PASS  审计新增一条导入事件（重复导入也是一次成功导入）
+
+[6] 校验失败各场景：一律 4xx 且不写入
+  PASS  篡改实领格 -> 400 HANDOVER_PACKAGE_INVALID（摘要核对）
+  PASS  格数不符 -> 400 HANDOVER_PACKAGE_INVALID
+  PASS  span=0 窗口 -> 400 HANDOVER_PACKAGE_INVALID
+  PASS  实领格超出声明窗口 -> 400 HANDOVER_PACKAGE_INVALID
+  PASS  空 receipts -> 400 HANDOVER_PACKAGE_INVALID
+  PASS  JSON 数组顶层 -> 400 BAD_JSON
+  PASS  非法 JSON 文本 -> 400 BAD_JSON
+  PASS  不支持的包格式 -> 400
+  PASS  失败批次后 R1 仍为原内容
+  PASS  校验失败条目的回执未落库
+  PASS  失败导入不产生审计记录
+
+[7] 冲突整包退回：R1 内容被改（摘要重算自洽）+ 包内夹带新回执探针
+  PASS  冲突包 -> 409 HANDOVER_CONFLICT
+  PASS  整包回滚：同包夹带的新回执探针也未写入（404）
+  PASS  整包回滚：库内 R1 摘要保持原样
+  PASS  冲突导入不产生审计记录
+
+[8] 新站发布自己的当前日档作为续取目标（唯一日期 → 版号也都是 1）
+  PASS  NEW 发布 D1 当前档（内容为修正版）-> 201 版号=1（与 R1 原站版号相同）
+  PASS  NEW 发布 D2 当前档 -> 201 版号=1
+
+[9] 船端用原接口 + 原回执 R1 在新站续取（基准=包内实领格，目标=新站当前档）
+  PASS  R1 续取 200 mode=delta
+  PASS  目标是 NEW 的 D1 当前档：version=1 / version_id=新站 id
+  PASS  基准标注为移交回执且版号同为 1、version_id=null（版号相同不串档）
+  PASS  跨站增量恰好 = 旧 v1 实领 → 新站 D1 v1(修正内容) 的 3 条
+  PASS  summary 1/1/1/11
+  PASS  新站签发新回执 RN1（rcpt_ 且不同于 R1）
+  PASS  船端应用 C1 后缓存 == R2 代表结果
+  PASS  应用增量后缓存与新站无回执全量快照逐格相等
+
+[10] 用新站签出的 RN1 换日 + 移窗口到 D2/W2 继续续取
+  PASS  RN1 续取 200 delta
+  PASS  目标是 NEW D2 当前档
+  PASS  RN1 基准是新站本地回执（origin=local，钉 NEW D1 档）
+  PASS  新增集合精确（11）
+  PASS  改值集合精确（4）
+  PASS  移除集合精确（5）
+  PASS  summary 11/4/5/17
+  PASS  应用 C2 后缓存 == D2/W2 完整结果（17 格）
+  PASS  缓存与新站 D2/W2 全量快照逐格相等
+
+[11] 最新回执重放空增量；原移交回执可重复使用；其他移交回执等价续取
+  PASS  RN2 原样重放 -> 空增量 + 新回执 RN3
+  PASS  原移交回执 R1 再次请求仍得到相同 3 条增量（可重复使用）
+  PASS  NEW 上未知回执 -> 404 UNKNOWN_RECEIPT
+  PASS  新站签发的 RN3 是本地回执并持久在库（origin=local，钉 NEW D2）
+  PASS  移交回执 R3 对同内容新站 D2 续取 -> 空增量（基准=包内实领格）
+  PASS  移交回执 R2 对同内容新站 D1 续取 -> 空增量
+
+[12] 路径别名与导入审计收尾
+  PASS  别名 POST /api/handover/export 可用且只含 R1
+  PASS  别名 POST /api/handover/import 重复导入 R1 -> reused
+
+================================================================
+全部断言通过：73 项检查成功，0 失败
+OLD_BASE_URL=http://127.0.0.1:8091
+NEW_BASE_URL=http://127.0.0.1:8092
+提示：重启 NEW 实例（同一 DB_PATH/卷）后原回执与新签回执仍应可续取；可用 scripts/handover_demo.sh continue 复核。

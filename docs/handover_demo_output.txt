@@ -1,0 +1,582 @@
+旧站 OLD = http://127.0.0.1:8091
+新站 NEW = http://127.0.0.1:8092
+旧站 OLD 就绪: http://127.0.0.1:8091
+新站 NEW 就绪: http://127.0.0.1:8092
+
+======================================================================
+[1] 旧站上传 2026-12-01 v1（multipart）
+======================================================================
+  旧站 2026-12-01 当前版号: 1
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": 1,
+    "current": true,
+    "source_filename": "ice_2026-12-01_v1.csv",
+    "content_sha256": "2fedb8522efff4d64bebdf1adf5859fb4d22584091ef14517031c18483094281",
+    "counts": {
+        "raw_rows": 17,
+        "grid_cells": 17,
+        "measured": 16,
+        "missing": 1
+    },
+    "published_at": "2026-12-03T04:59:11Z"
+}
+
+======================================================================
+[2] 船端在旧站首次取数 W1（lat 70..75, west 350, span 20，跨 360）→ 原回执 R1
+======================================================================
+  mode=snapshot version=1 count=11 receipt=rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6
+>> R1=rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6（钉住旧站 2026-12-01 v1 / W1，11 个实领格）
+
+======================================================================
+[3] 旧站同日换版 2026-12-01 v2（改值/新增/缺测）
+======================================================================
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-01",
+    "version": 2,
+    "version_id": 2,
+    "current": true,
+    "source_filename": "ice_2026-12-01_v2.csv",
+    "content_sha256": "f6ec6ff1146b8ea8e221d9a9a61ca35f9aa33e51e3d63ffff16c49499b064322",
+    "counts": {
+        "raw_rows": 18,
+        "grid_cells": 18,
+        "measured": 16,
+        "missing": 2
+    },
+    "published_at": "2026-12-03T04:59:11Z"
+}
+
+======================================================================
+[4] 船端带 R1 在旧站取 v2 增量 → 3 条变化，拿到新回执 R2
+======================================================================
+{
+  "mode": "delta",
+  "date": "2026-12-01",
+  "version": 2,
+  "base_origin": "local",
+  "base_version": 1,
+  "summary": {
+    "added": 1,
+    "updated": 1,
+    "removed": 1,
+    "change_count": 3,
+    "result_count": 11
+  },
+  "receipt": "rcpt_oUhZ-ApvFCvpntirCqs7A3exf0Vm2UbS"
+}
+>> R2=rcpt_oUhZ-ApvFCvpntirCqs7A3exf0Vm2UbS（钉住旧站 2026-12-01 v2 / W1）
+
+======================================================================
+[5] 旧站上传 2026-12-02 v1，并带 R2 换日 + 移窗口 W2 → 11/4/5 增量，拿到 R3
+======================================================================
+{
+  "mode": "delta",
+  "date": "2026-12-02",
+  "version": 1,
+  "base_origin": "local",
+  "base_version": 2,
+  "summary": {
+    "added": 11,
+    "updated": 4,
+    "removed": 5,
+    "change_count": 20,
+    "result_count": 17
+  },
+  "receipt": "rcpt_gCokzWVsce3mP0gpic6lu36Sal0cPSBs"
+}
+>> R3=rcpt_gCokzWVsce3mP0gpic6lu36Sal0cPSBs（钉住旧站 2026-12-02 v1 / W2，17 个实领格）
+
+======================================================================
+[6] 旧站按回执名单 [R1, R2, R3] 打包：POST /api/v1/handover/export
+======================================================================
+  名单已写入 /tmp/icerun/handover_state_work/export_req.json
+  package_format: sea-ice-handover/1
+  package_id    : handoff_691da7bddb060335893b7b2dc5db6fee
+  source_station: shore-old-01  exported_at: 2026-12-03T04:59:11Z
+  receipt_count : 3
+   - rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6  date=2026-12-01 version=1 window=(lat 70..75, west=350 span=20) result_count=11 sha256=2e1cabecee7512de… cells=11
+   - rcpt_oUhZ-ApvFCvpntirCqs7A3exf0Vm2UbS  date=2026-12-01 version=2 window=(lat 70..75, west=350 span=20) result_count=11 sha256=be2094adda3fbc5f… cells=11
+   - rcpt_gCokzWVsce3mP0gpic6lu36Sal0cPSBs  date=2026-12-02 version=1 window=(lat 71..76, west=352 span=30) result_count=17 sha256=9aea8ee6b5392bea… cells=17
+>> 移交包完整内容（含每条回执的实领格与摘要）已保存: /tmp/icerun/handover_state_work/package.json
+  （完整 JSON 见 /tmp/icerun/handover_state_work/package.pretty.json，下面展示前 60 行）
+{
+    "package_format": "sea-ice-handover/1",
+    "package_id": "handoff_691da7bddb060335893b7b2dc5db6fee",
+    "source_station": "shore-old-01",
+    "exported_at": "2026-12-03T04:59:11Z",
+    "receipt_count": 3,
+    "receipts": [
+        {
+            "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+            "date": "2026-12-01",
+            "version": 1,
+            "version_id": 1,
+            "window": {
+                "lat_min": 70,
+                "lat_max": 75,
+                "west": 350,
+                "span": 20,
+                "west_normalized": 350,
+                "east_end_exclusive": 370,
+                "longitude_count": 20,
+                "longitudes": [
+                    350,
+                    351,
+                    352,
+                    353,
+                    354,
+                    355,
+                    356,
+                    357,
+                    358,
+                    359,
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9
+                ]
+            },
+            "result_count": 11,
+            "snapshot_sha256": "2e1cabecee7512de65698f032f50ce3fce48c6732ac0dbd38380ba2719b335dc",
+            "cells": [
+                {
+                    "lat": 70,
+                    "lon": 9,
+                    "concentration": 4
+                },
+                {
+                    "lat": 70,
+                    "lon": 350,
+                    "concentration": 3
+                },
+                {
+                    "lat": 70,
+                    "lon": 351,
+                    "concentration": 4
+
+======================================================================
+[7] 新站导入前查询 R1：预期 404 UNKNOWN_RECEIPT
+======================================================================
+{"error":{"code":"UNKNOWN_RECEIPT","message":"回执 rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6 不存在"}}
+  HTTP_STATUS:404
+
+======================================================================
+[8] 新站整包导入：POST /api/v1/handover/import（核对格数与 SHA-256 摘要）
+======================================================================
+{
+    "ok": true,
+    "message": "\u79fb\u4ea4\u5305\u5df2\u6838\u5bf9\u683c\u6570\u4e0e\u6458\u8981\u5e76\u6574\u5305\u5bfc\u5165\uff1b\u51b2\u7a81/\u6821\u9a8c\u5931\u8d25\u65f6\u4e0d\u4f1a\u5199\u5165\u4efb\u4f55\u56de\u6267",
+    "package_format": "sea-ice-handover/1",
+    "package_id": "handoff_691da7bddb060335893b7b2dc5db6fee",
+    "source_station": "shore-old-01",
+    "receipt_count": 3,
+    "imported": 3,
+    "reused": 0,
+    "imported_at": "2026-12-03T04:59:11Z",
+    "results": [
+        {
+            "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+            "status": "imported"
+        },
+        {
+            "receipt": "rcpt_oUhZ-ApvFCvpntirCqs7A3exf0Vm2UbS",
+            "status": "imported"
+        },
+        {
+            "receipt": "rcpt_gCokzWVsce3mP0gpic6lu36Sal0cPSBs",
+            "status": "imported"
+        }
+    ]
+}
+
+======================================================================
+[9] 新站查询导入后的 R1：origin=handover，version_id=null（移交不发布日档）
+======================================================================
+{
+    "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": null,
+    "origin": "handover",
+    "source_station": "shore-old-01",
+    "package_id": "handoff_691da7bddb060335893b7b2dc5db6fee",
+    "window": {
+        "lat_min": 70,
+        "lat_max": 75,
+        "west": 350,
+        "span": 20,
+        "west_normalized": 350,
+        "east_end_exclusive": 370,
+        "longitude_count": 20,
+        "longitudes": [
+            350,
+            351,
+            352,
+            353,
+            354,
+            355,
+            356,
+            357,
+            358,
+            359,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+        ]
+    },
+    "result_count": 11,
+    "snapshot_sha256": "2e1cabecee7512de65698f032f50ce3fce48c6732ac0dbd38380ba2719b335dc",
+    "base_receipt": null,
+    "created_at": "2026-12-03T04:59:11Z"
+}
+
+======================================================================
+[10] 同包再次导入：已存在回执内容完全一致 → 全部沿用（reused=3）
+======================================================================
+{
+  "ok": true,
+  "receipt_count": 3,
+  "imported": 0,
+  "reused": 3,
+  "results": [
+    {
+      "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+      "status": "reused"
+    },
+    {
+      "receipt": "rcpt_oUhZ-ApvFCvpntirCqs7A3exf0Vm2UbS",
+      "status": "reused"
+    },
+    {
+      "receipt": "rcpt_gCokzWVsce3mP0gpic6lu36Sal0cPSBs",
+      "status": "reused"
+    }
+  ]
+}
+
+======================================================================
+[11] 导入审计记录 GET /api/v1/handover/imports
+======================================================================
+{
+    "imports": [
+        {
+            "id": 2,
+            "package_id": "handoff_691da7bddb060335893b7b2dc5db6fee",
+            "package_format": "sea-ice-handover/1",
+            "source_station": "shore-old-01",
+            "receipt_count": 3,
+            "imported_count": 0,
+            "reused_count": 3,
+            "payload_sha256": "12180852c349877f626d02a8fbb79c19cca64674052c66ef3fd45e648b5f04c5",
+            "imported_at": "2026-12-03T04:59:11Z"
+        },
+        {
+            "id": 1,
+            "package_id": "handoff_691da7bddb060335893b7b2dc5db6fee",
+            "package_format": "sea-ice-handover/1",
+            "source_station": "shore-old-01",
+            "receipt_count": 3,
+            "imported_count": 3,
+            "reused_count": 0,
+            "payload_sha256": "12180852c349877f626d02a8fbb79c19cca64674052c66ef3fd45e648b5f04c5",
+            "imported_at": "2026-12-03T04:59:11Z"
+        }
+    ]
+}
+
+======================================================================
+[12] 篡改包内一个实领格但不改摘要 → 新站摘要核对失败，400 整包退回
+======================================================================
+  已生成篡改包 package_tampered.json 与冲突包 package_conflict.json
+  HTTP_STATUS: 400（期望 400）
+{
+  "error": {
+    "code": "HANDOVER_PACKAGE_INVALID",
+    "message": "移交包校验失败，共 1 处问题，整包退回、未写入任何回执",
+    "details": {
+      "errors": [
+        {
+          "field": "receipts[0].snapshot_sha256",
+          "reason": "快照摘要核对失败：按实领格重算的摘要与包内摘要不一致（包内 2e1cabecee75… / 重算 280c548ca09a…），格点内容可能被改动或打包算法不一致"
+        }
+      ],
+      "error_count": 1
+    }
+  }
+}
+
+======================================================================
+[13] 冲突包（R1 内容与库内不一致，摘要自洽）→ 409 HANDOVER_CONFLICT，整包退回
+======================================================================
+  HTTP_STATUS: 409（期望 409）
+{
+  "code": "HANDOVER_CONFLICT",
+  "message": "1 个回执与新站已有回执内容冲突；按约定整包退回，本次包内所有回执均未写入",
+  "conflict_count": 1,
+  "first": {
+    "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+    "differences": [
+      {
+        "field": "snapshot_sha256",
+        "existing": "2e1cabecee7512de65698f032f50ce3fce48c6732ac0dbd38380ba2719b335dc",
+        "package": "3bd86d3a5dde0f4fae487553946606b5688f414e5c53f6491386a237876fb568"
+      },
+      {
+        "field": "cells",
+        "existing_count": 11,
+        "package_count": 11,
+        "only_in_existing": [],
+        "only_in_package": [],
+        "changed": [
+          [
+            [
+              70,
+              350
+            ],
+            3,
+            7
+          ]
+        ]
+      }
+    ]
+  }
+}
+
+======================================================================
+[14] 确认整包回滚：冲突包夹带的探针回执不存在，R1 仍是导入时的原内容
+======================================================================
+  探针回执查询 HTTP_STATUS: 404（期望 404）
+  R1 仍在新站: rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6 origin= handover sha= 2e1cabecee7512de65698f03 …
+
+======================================================================
+[15] 新站发布自己的当前日档：2026-12-01 用修正版样例 → 新站版号也是 1（与旧站 R1 钉住的版号相同）
+======================================================================
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": 1,
+    "current": true,
+    "source_filename": "ice_2026-12-01_v2.csv",
+    "content_sha256": "f6ec6ff1146b8ea8e221d9a9a61ca35f9aa33e51e3d63ffff16c49499b064322",
+    "counts": {
+        "raw_rows": 18,
+        "grid_cells": 18,
+        "measured": 16,
+        "missing": 2
+    },
+    "published_at": "2026-12-03T04:59:12Z"
+}
+>> 注意：新站该日首个版本 version=1，与旧站 R1 所钉旧站 2026-12-01 v1 的版号相同；
+>>       但续取基准是移交包内经摘要核对的实领格，绝不按 (日期,版号) 关联新站日档。
+
+======================================================================
+[16] 新站发布 2026-12-02 当前档 v1
+======================================================================
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-02",
+    "version": 1,
+    "version_id": 2,
+    "current": true,
+    "source_filename": "upload.csv",
+    "content_sha256": "0b3432d058bb4efe7d71a39a9395c6cb3fbb12d268096efcbb74535f9edff053",
+    "counts": {
+        "raw_rows": 24,
+        "grid_cells": 24,
+        "measured": 23,
+        "missing": 1
+    },
+    "published_at": "2026-12-03T04:59:12Z"
+}
+
+======================================================================
+[17] 船端用【原接口 /api/v1/ice + 原回执 R1】在新站续取 D1/W1
+======================================================================
+{
+    "mode": "delta",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": 1,
+    "window": {
+        "lat_min": 70,
+        "lat_max": 75,
+        "west": 350,
+        "span": 20,
+        "west_normalized": 350,
+        "east_end_exclusive": 370,
+        "longitude_count": 20,
+        "longitudes": [
+            350,
+            351,
+            352,
+            353,
+            354,
+            355,
+            356,
+            357,
+            358,
+            359,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+        ]
+    },
+    "base_receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+    "base": {
+        "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+        "date": "2026-12-01",
+        "version": 1,
+        "version_id": null,
+        "origin": "handover",
+        "source_station": "shore-old-01",
+        "snapshot_sha256": "2e1cabecee7512de65698f032f50ce3fce48c6732ac0dbd38380ba2719b335dc",
+        "window": {
+            "lat_min": 70,
+            "lat_max": 75,
+            "west": 350,
+            "span": 20,
+            "west_normalized": 350,
+            "east_end_exclusive": 370,
+            "longitude_count": 20,
+            "longitudes": [
+                350,
+                351,
+                352,
+                353,
+                354,
+                355,
+                356,
+                357,
+                358,
+                359,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+            ]
+        }
+    },
+    "changes": [
+        {
+            "op": "add",
+            "lat": 70,
+            "lon": 352,
+            "concentration": 8
+        },
+        {
+            "op": "update",
+            "lat": 70,
+            "lon": 350,
+            "concentration": 9
+        },
+        {
+            "op": "remove",
+            "lat": 72,
+            "lon": 355
+        }
+    ],
+    "summary": {
+        "added": 1,
+        "updated": 1,
+        "removed": 1,
+        "change_count": 3,
+        "result_count": 11
+    },
+    "receipt": "rcpt_-1Rv1bFxIHKi1Ebkve0JmrpCt-Hk-XVB"
+}
+>> 新站据此签发新回执 RN1=rcpt_-1Rv1bFxIHKi1Ebkve0JmrpCt-Hk-XVB（origin=local，钉新站自己的 D1 当前档）
+
+======================================================================
+[18] 模拟船端应用增量，并与新站无回执全量快照逐格核对
+======================================================================
+  ASSERT OK: 应用 3 条增量后，船端缓存 11 格 == 新站 D1/W1 全量快照 11 格
+  增量明细: [('add', 70, 352, 8), ('update', 70, 350, 9), ('remove', 72, 355, None)]
+
+======================================================================
+[19] 船端改用新站签出的 RN1，换日 + 移窗口到 D2/W2 继续续取
+======================================================================
+{
+  "mode": "delta",
+  "date": "2026-12-02",
+  "version": 1,
+  "base_origin": "local",
+  "base_version": 1,
+  "summary": {
+    "added": 11,
+    "updated": 4,
+    "removed": 5,
+    "change_count": 20,
+    "result_count": 17
+  },
+  "receipt": "rcpt__JDXh2tlLiAwDvuRilZFr-aDlYqxTs9j"
+}
+  ASSERT OK: 新站回执 RN1 续取得到 11 add / 4 update / 5 remove / 17 结果格
+
+======================================================================
+[20] 用最新回执 RN2 原样重放：空增量（幂等轮询/重试），签发 RN3
+======================================================================
+{
+  "mode": "delta",
+  "date": "2026-12-02",
+  "version": 1,
+  "base_origin": "local",
+  "base_version": 1,
+  "summary": {
+    "added": 0,
+    "updated": 0,
+    "removed": 0,
+    "change_count": 0,
+    "result_count": 17
+  },
+  "receipt": "rcpt_R311nr9bcuPDRB-JiCQEvdJDTvHeGeYt"
+}
+
+======================================================================
+[21] 回执查询总览：R1 为 handover，RN3 为新站 local
+======================================================================
+  R1 : rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6 origin=handover version=1 version_id=None
+  RN3: rcpt_R311nr9bcuPDRB-JiCQEvdJDTvHeGeYt origin=local version=1 version_id=2
+  状态已保存: /tmp/icerun/handover_state.json
+
+======================================================================
+演示完成。移交与续取全部符合预期。
+重启持久化复核（Docker Compose 环境）：
+  docker compose restart ice-new
+  bash scripts/handover_demo.sh continue
+完整断言套件（73 项）：
+  OLD_BASE_URL=http://127.0.0.1:8091 NEW_BASE_URL=http://127.0.0.1:8092 python3 scripts/handover_test.py

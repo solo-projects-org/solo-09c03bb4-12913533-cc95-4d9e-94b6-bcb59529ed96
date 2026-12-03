@@ -172,13 +172,15 @@ def create_receipt(
     conn.execute(
         """
         INSERT INTO receipts
-            (receipt, version_id, date, lat_min, lat_max, west, span, west_norm,
-             result_count, snapshot_sha256, created_at, base_receipt)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (receipt, version_id, version_no, date, lat_min, lat_max, west, span,
+             west_norm, result_count, snapshot_sha256, created_at, base_receipt,
+             origin)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local')
         """,
         (
             token,
             archive["id"],
+            archive["version_no"],
             archive["date"],
             window.lat_min,
             window.lat_max,
@@ -196,6 +198,41 @@ def create_receipt(
 
 def get_receipt(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM receipts WHERE receipt = ?", (token,)).fetchone()
+
+
+def receipt_baseline_map(
+    conn: sqlite3.Connection,
+    receipt_row: sqlite3.Row,
+    window: core.Window,
+) -> dict[tuple[int, int], int]:
+    """回执所代表的“上次实领格”map——船端增量的唯一基准。
+
+    - 本地回执（origin='local'，version_id 非空）：从回执钉住的不可变版本按其
+      当时窗口重算；版本与格点永不更新，结果与签发时的快照哈希一致。
+    - 移交回执（origin='handover'，version_id 为空）：移交不发布旧站日档，
+      其实领格在导入时整包核对格数与摘要后存入 receipt_cells，直接从该表读出。
+    两种来源返回同一形状的 ``{(lat, lon_canonical): concentration}``。
+    """
+    if receipt_row["origin"] == "handover" or receipt_row["version_id"] is None:
+        rows = conn.execute(
+            """
+            SELECT lat, lon, concentration
+            FROM receipt_cells
+            WHERE receipt = ?
+            """,
+            (receipt_row["receipt"],),
+        ).fetchall()
+        cells = {
+            (int(r["lat"]), int(r["lon"])): int(r["concentration"])
+            for r in rows
+        }
+        if len(cells) != int(receipt_row["result_count"]):
+            raise RuntimeError(
+                f"移交回执 {receipt_row['receipt']} 基准格数损坏: "
+                f"receipt_cells={len(cells)} receipts.result_count={receipt_row['result_count']}"
+            )
+        return cells
+    return served_map(conn, int(receipt_row["version_id"]), window)
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +298,13 @@ def build_delta(
         "base": {
             "receipt": old_receipt_token,
             "date": old_receipt_row["date"],
+            # 版号是回执钉住的那份日档在**原站**的 version_no；移交回执的
+            # version_id 在本站为空（移交不发布日档），基准格以快照摘要为准。
+            "version": old_receipt_row["version_no"],
             "version_id": old_receipt_row["version_id"],
+            "origin": old_receipt_row["origin"],
+            "source_station": old_receipt_row["source_station"],
+            "snapshot_sha256": old_receipt_row["snapshot_sha256"],
             "window": old_window.to_dict(),
         },
         "changes": changes,

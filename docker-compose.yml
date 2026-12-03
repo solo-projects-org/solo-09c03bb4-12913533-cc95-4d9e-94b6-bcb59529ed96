@@ -1,29 +1,60 @@
+# 岸站换供数服务演示拓扑：
+#   ice-old  旧岸站服务：端口 8081 -> 容器 8080，独立卷 sea-ice-old-data（旧日档 + 原回执）
+#   ice-new  新岸站服务：端口 8082 -> 容器 8080，独立卷 sea-ice-new-data（新站日档 + 已导入/新签回执）
+# 两个实例使用同一镜像、各自独立的 SQLite 文件与命名卷，互不共享数据；
+# 移交通过 HTTP 完成：旧站 POST /api/v1/handover/export 打包，
+# 新站 POST /api/v1/handover/import 整包导入（移交不发布旧站日档）。
+#
+# 启动：docker compose up --build -d
+# 演示：bash scripts/handover_demo.sh            （默认 OLD=127.0.0.1:8081 NEW=127.0.0.1:8082）
+# 自测：OLD_BASE_URL=http://127.0.0.1:8081 NEW_BASE_URL=http://127.0.0.1:8082 python3 scripts/handover_test.py
+# 重启持久化复核：docker compose restart ice-new && bash scripts/handover_demo.sh continue
+
+x-ice-app: &ice-app
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: sea-ice-cache-api:1.1.0
+  restart: unless-stopped
+  environment: &ice-env
+    # SQLite 数据库放在命名卷中，容器重建/重启后日档与回执仍在
+    DB_PATH: /data/ice.db
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
+    interval: 10s
+    timeout: 5s
+    start_period: 5s
+    retries: 5
+
 services:
-  ice-api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: sea-ice-cache-api:1.0.0
-    container_name: sea-ice-cache-api
-    restart: unless-stopped
+  ice-old:
+    <<: *ice-app
+    container_name: sea-ice-old
     ports:
-      - "8080:8080"
+      - "8081:8080"
     environment:
-      # SQLite 数据库放在命名卷中，容器重建后日档与回执仍在
-      DB_PATH: /data/ice.db
+      <<: *ice-env
+      STATION_ID: shore-old-01
     volumes:
-      - ice-data:/data
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
-      interval: 10s
-      timeout: 5s
-      start_period: 5s
-      retries: 5
+      - ice-old-data:/data
+
+  ice-new:
+    <<: *ice-app
+    container_name: sea-ice-new
+    ports:
+      - "8082:8080"
+    environment:
+      <<: *ice-env
+      STATION_ID: shore-new-01
+    volumes:
+      - ice-new-data:/data
 
 volumes:
-  ice-data:
-    name: sea-ice-data
+  ice-old-data:
+    name: sea-ice-old-data
+  ice-new-data:
+    name: sea-ice-new-data

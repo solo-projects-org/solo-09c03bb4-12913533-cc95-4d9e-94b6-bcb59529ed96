@@ -1,0 +1,91 @@
+新站 NEW（重启后） 就绪: http://127.0.0.1:8092
+
+======================================================================
+[R-1] 重启后查询移交回执 R1（导入的 receipt_cells + receipts 都在 SQLite 卷里）
+======================================================================
+{
+    "receipt": "rcpt_pDE0Yja_RZtQbjtI-yoZmT1ljHdIIJK6",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": null,
+    "origin": "handover",
+    "source_station": "shore-old-01",
+    "package_id": "handoff_691da7bddb060335893b7b2dc5db6fee",
+    "window": {
+        "lat_min": 70,
+        "lat_max": 75,
+        "west": 350,
+        "span": 20,
+        "west_normalized": 350,
+        "east_end_exclusive": 370,
+        "longitude_count": 20,
+        "longitudes": [
+            350,
+            351,
+            352,
+            353,
+            354,
+            355,
+            356,
+            357,
+            358,
+            359,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+        ]
+    },
+    "result_count": 11,
+    "snapshot_sha256": "2e1cabecee7512de65698f032f50ce3fce48c6732ac0dbd38380ba2719b335dc",
+    "base_receipt": null,
+    "created_at": "2026-12-03T04:59:11Z"
+}
+
+======================================================================
+[R-2] 用重启前新站签发的最新回执 RN3 原样请求 D2/W2：缓存已是目标态，应空增量
+======================================================================
+{
+  "mode": "delta",
+  "date": "2026-12-02",
+  "version": 1,
+  "base_origin": "local",
+  "base_version": 1,
+  "summary": {
+    "added": 0,
+    "updated": 0,
+    "removed": 0,
+    "change_count": 0,
+    "result_count": 17
+  },
+  "receipt": "rcpt_7kglGl-fi1MRR1gPgYq1ApES9NWmzppN"
+}
+ASSERT OK: RN3 重启后仍可续取，空增量
+
+======================================================================
+[R-3] 用原移交回执 R1 在重启后的新站续取 D1/W1：基准仍是包内实领格，仍是 3 条增量
+======================================================================
+{
+  "mode": "delta",
+  "date": "2026-12-01",
+  "version": 1,
+  "base_origin": "handover",
+  "base_version": 1,
+  "summary": {
+    "added": 1,
+    "updated": 1,
+    "removed": 1,
+    "change_count": 3,
+    "result_count": 11
+  },
+  "receipt": "rcpt_2x-g9_o_GTq6nbq7BlHtowNJ6Q2SDosh"
+}
+ASSERT OK: 原移交回执 R1 重启后续取结果不变
+
+重启持久化复核通过：移交回执与新站签发回执在重启后均可继续续取。
