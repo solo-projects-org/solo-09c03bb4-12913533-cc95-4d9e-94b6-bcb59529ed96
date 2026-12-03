@@ -1,0 +1,604 @@
+目标服务: http://127.0.0.1:8080
+{
+    "status": "ok",
+    "service": "sea-ice-cache",
+    "version": "1.0.0",
+    "time": "2026-12-02T19:25:54Z"
+}
+
+======================================================================
+[1] 上传 2026-12-01 日档 v1（multipart：date 表单字段 + file CSV）
+======================================================================
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": 5,
+    "current": true,
+    "source_filename": "ice_2026-12-01_v1.csv",
+    "content_sha256": "2fedb8522efff4d64bebdf1adf5859fb4d22584091ef14517031c18483094281",
+    "counts": {
+        "raw_rows": 17,
+        "grid_cells": 17,
+        "measured": 16,
+        "missing": 1
+    },
+    "published_at": "2026-12-02T19:25:54Z"
+}
+
+======================================================================
+[2] 首次取数：日期 2026-12-01，纬度 [70,75]，西端 350，向东跨度 20（含西端不含东端，跨 360）
+======================================================================
+{
+    "mode": "snapshot",
+    "date": "2026-12-01",
+    "version": 1,
+    "version_id": 5,
+    "window": {
+        "lat_min": 70,
+        "lat_max": 75,
+        "west": 350,
+        "span": 20,
+        "west_normalized": 350,
+        "east_end_exclusive": 370,
+        "longitude_count": 20,
+        "longitudes": [
+            350,
+            351,
+            352,
+            353,
+            354,
+            355,
+            356,
+            357,
+            358,
+            359,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+        ]
+    },
+    "count": 11,
+    "cells": [
+        {
+            "lat": 70,
+            "lon": 9,
+            "concentration": 4
+        },
+        {
+            "lat": 70,
+            "lon": 350,
+            "concentration": 3
+        },
+        {
+            "lat": 70,
+            "lon": 351,
+            "concentration": 4
+        },
+        {
+            "lat": 71,
+            "lon": 350,
+            "concentration": 22
+        },
+        {
+            "lat": 72,
+            "lon": 0,
+            "concentration": 11
+        },
+        {
+            "lat": 72,
+            "lon": 355,
+            "concentration": 11
+        },
+        {
+            "lat": 73,
+            "lon": 356,
+            "concentration": 30
+        },
+        {
+            "lat": 74,
+            "lon": 352,
+            "concentration": 0
+        },
+        {
+            "lat": 74,
+            "lon": 353,
+            "concentration": 0
+        },
+        {
+            "lat": 75,
+            "lon": 358,
+            "concentration": 6
+        },
+        {
+            "lat": 75,
+            "lon": 359,
+            "concentration": 7
+        }
+    ],
+    "receipt": "rcpt_nT7ZIstqidvURtFzJjJtqhrjyFkRfEFR"
+}
+>> 拿到旧回执 R1=rcpt_nT7ZIstqidvURtFzJjJtqhrjyFkRfEFR
+
+======================================================================
+[3] 上传坏 CSV（非整数经度 + 越界纬度）：应 400 拒绝，旧版继续服务
+======================================================================
+{"error":{"code":"CSV_INVALID","message":"CSV 存在 2 处问题，整文件拒绝发布；当前日档继续提供旧版本","details":{"errors":[{"line":3,"reason":"invalid literal for int() with base 10: '35a'","raw":["70","35a","5"]},{"line":5,"reason":"纬度 99 超出 [-90,90]","raw":["99","356","12"]}],"error_count":2}}}
+HTTP_STATUS:400
+
+======================================================================
+[4] 确认 2026-12-01 当前仍是 v1，版本历史可见
+======================================================================
+{
+    "date": "2026-12-01",
+    "current_version_id": 5,
+    "versions": [
+        {
+            "id": 5,
+            "date": "2026-12-01",
+            "version_no": 1,
+            "created_at": "2026-12-02T19:25:54Z",
+            "source_filename": "ice_2026-12-01_v1.csv",
+            "content_sha256": "2fedb8522efff4d64bebdf1adf5859fb4d22584091ef14517031c18483094281",
+            "raw_row_count": 17,
+            "cell_count": 17,
+            "measured_count": 16,
+            "missing_count": 1
+        }
+    ]
+}
+
+======================================================================
+[5] 同日换版：上传 2026-12-01 v2（(70,350) 改值、新增 (70,352)、(72,355) 改缺测）
+======================================================================
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-01",
+    "version": 2,
+    "version_id": 6,
+    "current": true,
+    "source_filename": "ice_2026-12-01_v2.csv",
+    "content_sha256": "f6ec6ff1146b8ea8e221d9a9a61ca35f9aa33e51e3d63ffff16c49499b064322",
+    "counts": {
+        "raw_rows": 18,
+        "grid_cells": 18,
+        "measured": 16,
+        "missing": 2
+    },
+    "published_at": "2026-12-02T19:25:54Z"
+}
+
+======================================================================
+[6] 带 R1 重取同一日期同一窗口：基准钉在当时实领的 v1，只回 3 条增量 + 新回执 R2
+======================================================================
+{
+    "mode": "delta",
+    "date": "2026-12-01",
+    "version": 2,
+    "version_id": 6,
+    "window": {
+        "lat_min": 70,
+        "lat_max": 75,
+        "west": 350,
+        "span": 20,
+        "west_normalized": 350,
+        "east_end_exclusive": 370,
+        "longitude_count": 20,
+        "longitudes": [
+            350,
+            351,
+            352,
+            353,
+            354,
+            355,
+            356,
+            357,
+            358,
+            359,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+        ]
+    },
+    "base_receipt": "rcpt_nT7ZIstqidvURtFzJjJtqhrjyFkRfEFR",
+    "base": {
+        "receipt": "rcpt_nT7ZIstqidvURtFzJjJtqhrjyFkRfEFR",
+        "date": "2026-12-01",
+        "version_id": 5,
+        "window": {
+            "lat_min": 70,
+            "lat_max": 75,
+            "west": 350,
+            "span": 20,
+            "west_normalized": 350,
+            "east_end_exclusive": 370,
+            "longitude_count": 20,
+            "longitudes": [
+                350,
+                351,
+                352,
+                353,
+                354,
+                355,
+                356,
+                357,
+                358,
+                359,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+            ]
+        }
+    },
+    "changes": [
+        {
+            "op": "add",
+            "lat": 70,
+            "lon": 352,
+            "concentration": 8
+        },
+        {
+            "op": "update",
+            "lat": 70,
+            "lon": 350,
+            "concentration": 9
+        },
+        {
+            "op": "remove",
+            "lat": 72,
+            "lon": 355
+        }
+    ],
+    "summary": {
+        "added": 1,
+        "updated": 1,
+        "removed": 1,
+        "change_count": 3,
+        "result_count": 11
+    },
+    "receipt": "rcpt_fmhjVyU8wzBYBF6XENdbpls9JZE7Xxmp"
+}
+>> 拿到新回执 R2=rcpt_fmhjVyU8wzBYBF6XENdbpls9JZE7Xxmp（钉住 2026-12-01 v2 / W1）
+
+======================================================================
+[7] 上传 2026-12-02 日档 v1（raw CSV 体 + ?date= 查询参数）
+======================================================================
+{
+    "ok": true,
+    "message": "CSV \u5df2\u89e3\u6790\u5e76\u53d1\u5e03\u4e3a\u8be5 UTC \u65e5\u7684\u65b0\u7248\u672c",
+    "date": "2026-12-02",
+    "version": 1,
+    "version_id": 7,
+    "current": true,
+    "source_filename": "upload.csv",
+    "content_sha256": "0b3432d058bb4efe7d71a39a9395c6cb3fbb12d268096efcbb74535f9edff053",
+    "counts": {
+        "raw_rows": 24,
+        "grid_cells": 24,
+        "measured": 23,
+        "missing": 1
+    },
+    "published_at": "2026-12-02T19:25:54Z"
+}
+
+======================================================================
+[8] 带 R2 换日期并移动窗口到 W2：纬度 [71,76]，西端 352，跨度 30 → 只回 add/update/remove
+======================================================================
+{
+    "mode": "delta",
+    "date": "2026-12-02",
+    "version": 1,
+    "version_id": 7,
+    "window": {
+        "lat_min": 71,
+        "lat_max": 76,
+        "west": 352,
+        "span": 30,
+        "west_normalized": 352,
+        "east_end_exclusive": 382,
+        "longitude_count": 30,
+        "longitudes": [
+            352,
+            353,
+            354,
+            355,
+            356,
+            357,
+            358,
+            359,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21
+        ]
+    },
+    "base_receipt": "rcpt_fmhjVyU8wzBYBF6XENdbpls9JZE7Xxmp",
+    "base": {
+        "receipt": "rcpt_fmhjVyU8wzBYBF6XENdbpls9JZE7Xxmp",
+        "date": "2026-12-01",
+        "version_id": 6,
+        "window": {
+            "lat_min": 70,
+            "lat_max": 75,
+            "west": 350,
+            "span": 20,
+            "west_normalized": 350,
+            "east_end_exclusive": 370,
+            "longitude_count": 20,
+            "longitudes": [
+                350,
+                351,
+                352,
+                353,
+                354,
+                355,
+                356,
+                357,
+                358,
+                359,
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+            ]
+        }
+    },
+    "changes": [
+        {
+            "op": "add",
+            "lat": 71,
+            "lon": 20,
+            "concentration": 16
+        },
+        {
+            "op": "add",
+            "lat": 71,
+            "lon": 352,
+            "concentration": 33
+        },
+        {
+            "op": "add",
+            "lat": 71,
+            "lon": 355,
+            "concentration": 15
+        },
+        {
+            "op": "add",
+            "lat": 72,
+            "lon": 20,
+            "concentration": 18
+        },
+        {
+            "op": "add",
+            "lat": 72,
+            "lon": 355,
+            "concentration": 14
+        },
+        {
+            "op": "add",
+            "lat": 73,
+            "lon": 21,
+            "concentration": 19
+        },
+        {
+            "op": "add",
+            "lat": 74,
+            "lon": 21,
+            "concentration": 20
+        },
+        {
+            "op": "add",
+            "lat": 75,
+            "lon": 21,
+            "concentration": 21
+        },
+        {
+            "op": "add",
+            "lat": 76,
+            "lon": 0,
+            "concentration": 7
+        },
+        {
+            "op": "add",
+            "lat": 76,
+            "lon": 21,
+            "concentration": 10
+        },
+        {
+            "op": "add",
+            "lat": 76,
+            "lon": 355,
+            "concentration": 5
+        },
+        {
+            "op": "update",
+            "lat": 72,
+            "lon": 0,
+            "concentration": 13
+        },
+        {
+            "op": "update",
+            "lat": 74,
+            "lon": 352,
+            "concentration": 3
+        },
+        {
+            "op": "update",
+            "lat": 74,
+            "lon": 353,
+            "concentration": 2
+        },
+        {
+            "op": "update",
+            "lat": 75,
+            "lon": 359,
+            "concentration": 9
+        },
+        {
+            "op": "remove",
+            "lat": 70,
+            "lon": 9
+        },
+        {
+            "op": "remove",
+            "lat": 70,
+            "lon": 350
+        },
+        {
+            "op": "remove",
+            "lat": 70,
+            "lon": 351
+        },
+        {
+            "op": "remove",
+            "lat": 70,
+            "lon": 352
+        },
+        {
+            "op": "remove",
+            "lat": 71,
+            "lon": 350
+        }
+    ],
+    "summary": {
+        "added": 11,
+        "updated": 4,
+        "removed": 5,
+        "change_count": 20,
+        "result_count": 17
+    },
+    "receipt": "rcpt_Keeojh9KoQj__61jiC1yA8CekCC9mEPi"
+}
+>> 拿到新回执 R3=rcpt_Keeojh9KoQj__61jiC1yA8CekCC9mEPi
+
+======================================================================
+[9] 用 R3 原样再请求一次：缓存已是目标态，增量应为空
+======================================================================
+{
+  "mode": "delta",
+  "summary": {
+    "added": 0,
+    "updated": 0,
+    "removed": 0,
+    "change_count": 0,
+    "result_count": 17
+  },
+  "receipt": "rcpt_IzhMYD5w2oXUFDy-AbNfi_sRWJDm9bIx"
+}
+
+======================================================================
+[10] 查看已发布日档总览
+======================================================================
+{
+    "days": [
+        {
+            "date": "2099-03-04",
+            "current_version_id": 4,
+            "current_version": 1,
+            "published_at": "2026-12-02T19:25:49Z",
+            "source_filename": "upload.csv",
+            "cell_count": 3,
+            "measured_count": 2,
+            "missing_count": 1,
+            "raw_row_count": 3,
+            "version_count": 1
+        },
+        {
+            "date": "2099-03-02",
+            "current_version_id": 3,
+            "current_version": 1,
+            "published_at": "2026-12-02T19:25:49Z",
+            "source_filename": "upload.csv",
+            "cell_count": 24,
+            "measured_count": 23,
+            "missing_count": 1,
+            "raw_row_count": 24,
+            "version_count": 1
+        },
+        {
+            "date": "2099-03-01",
+            "current_version_id": 2,
+            "current_version": 2,
+            "published_at": "2026-12-02T19:25:49Z",
+            "source_filename": "upload.csv",
+            "cell_count": 18,
+            "measured_count": 16,
+            "missing_count": 2,
+            "raw_row_count": 18,
+            "version_count": 2
+        },
+        {
+            "date": "2026-12-02",
+            "current_version_id": 7,
+            "current_version": 1,
+            "published_at": "2026-12-02T19:25:54Z",
+            "source_filename": "upload.csv",
+            "cell_count": 24,
+            "measured_count": 23,
+            "missing_count": 1,
+            "raw_row_count": 24,
+            "version_count": 1
+        },
+        {
+            "date": "2026-12-01",
+            "current_version_id": 6,
+            "current_version": 2,
+            "published_at": "2026-12-02T19:25:54Z",
+            "source_filename": "ice_2026-12-01_v2.csv",
+            "cell_count": 18,
+            "measured_count": 16,
+            "missing_count": 2,
+            "raw_row_count": 18,
+            "version_count": 2
+        }
+    ]
+}
+
+试跑完成。完整协议断言请运行: python3 scripts/self_test.py

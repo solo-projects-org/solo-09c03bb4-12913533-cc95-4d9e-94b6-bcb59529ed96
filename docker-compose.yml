@@ -1,0 +1,29 @@
+services:
+  ice-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sea-ice-cache-api:1.0.0
+    container_name: sea-ice-cache-api
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # SQLite 数据库放在命名卷中，容器重建后日档与回执仍在
+      DB_PATH: /data/ice.db
+    volumes:
+      - ice-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 5
+
+volumes:
+  ice-data:
+    name: sea-ice-data

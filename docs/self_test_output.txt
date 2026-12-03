@@ -1,0 +1,98 @@
+服务就绪: http://127.0.0.1:8080 (version=1.0.0)
+
+[1] 健康检查与根索引
+  PASS  GET /healthz 200
+  PASS  GET / 返回接口索引
+
+[2] 上传 D1 v1（raw CSV，含跨 360/负经度/缺测/0 值/边界）
+  PASS  上传返回 201
+  PASS  版本号 >=1 且标记 current
+  PASS  格点统计 17 格 / 16 实测 / 1 缺测
+
+[3] 首次取数 W1：全量实测格 + 回执
+  PASS  快照 200 mode=snapshot
+  PASS  目标档就是刚发布的版本
+  PASS  窗口内实测格与逐格期望值完全一致
+  PASS  count=11
+  PASS  0 浓度格保留为实测格
+  PASS  缺测格 (73,355) 不返回
+  PASS  西端含 (70,350)、东端不含 (70,10)
+  PASS  经度 360 归一为 0 且命中
+  PASS  负经度 -10 归一为 350 且命中
+  PASS  回执格式 rcpt_...
+
+[3b] 只移窗口不换日期（同一版本）：窗口平移差异即增量
+  PASS  移窗 delta 200 mode=delta
+  PASS  目标版本与 R1 相同（未换日档）
+  PASS  移窗增量 = 新增 (70,349)，移除滑出弧外的 (70,9)/(72,0)
+  PASS  移窗 summary 1/0/2/10
+  PASS  应用移窗增量后缓存 == W3 完整结果
+
+[4] 参数与资源错误
+  PASS  INVALID_SPAN -> HTTP 400
+  PASS  INVALID_SPAN -> HTTP 400
+  PASS  LAT_RANGE -> HTTP 400
+  PASS  INVALID_LAT -> HTTP 400
+  PASS  INVALID_DATE -> HTTP 400
+  PASS  MISSING_DATE -> HTTP 400
+  PASS  INVALID_PARAM -> HTTP 400
+  PASS  未发布日期 -> 404 NO_PUBLISHED_DAY
+  PASS  未知回执 -> 404 UNKNOWN_RECEIPT
+
+[5] 坏文件/冲突文件拒绝发布，旧版继续服务
+  PASS  坏 CSV -> 400 CSV_INVALID 且带行错误明细
+  PASS  360 同格冲突取值 -> 400 CSV_INVALID
+  PASS  失败后日指针仍停在旧版本
+  PASS  旧版数据仍可完整取到
+
+[6] 同日换版 D1 v2（修正：改值/新增/缺测）
+  PASS  v2 上传 201 且版本号递增
+  PASS  无回执取数已切到 v2：(70,350)=9
+  PASS  v2 新增格 (70,352)=8 可见
+  PASS  v2 改为缺测的 (72,355) 不再返回
+
+[7] 带 R1 请求同日同窗口：基准必须钉在当时实领的 v1
+  PASS  delta 200 mode=delta
+  PASS  目标是当前 v2
+  PASS  基准回执记录的是 v1
+  PASS  增量记录恰好为 1 新增 / 1 改值 / 1 移除（顺序 add->update->remove）
+  PASS  summary 计数正确
+  PASS  返回新回执 rcpt_...
+
+[8] 旧回执可重复使用，且基准始终是 v1
+  PASS  重复使用 R1 得到相同增量
+  PASS  重复请求签发新回执
+
+[9] 上传 D2（新日期、新窗口数据）
+  PASS  D2 上传 201 且版本号递增（重复运行时为新版本）
+
+[10] 带 R2 换日期 + 移窗口 W2：完整 add/update/remove
+  PASS  delta2 200
+  PASS  目标只来自 D2 当前档
+  PASS  基准仍是 R2 钉住的 D1 v2 / W1
+  PASS  新增集合与取值精确匹配（11）
+  PASS  改值集合与新值精确匹配（4）
+  PASS  移除集合精确匹配（5）
+  PASS  summary 11/4/5/17
+
+[11] 模拟船端应用增量，验证缓存最终等于目标结果
+  PASS  应用第一段增量后缓存 == R2 代表结果
+  PASS  应用第二段增量后缓存 == D2/W2 完整结果
+
+[12] 用最新回执重复请求同一目标：空增量 + 新回执
+  PASS  重复目标 delta 为空
+  PASS  仍签发新回执
+
+[13] 日档列表 / 版本历史 / 回执查询
+  PASS  days 包含 D1/D2
+  PASS  D1 当前版本指向 v2
+  PASS  D1 版本历史首条是最新 v2
+  PASS  回执查询返回钉住的 v2 与 W1 窗口
+
+[14] 中文表头 + span=360 全经度圈 + 0/缺测
+  PASS  中文表头 CSV 上传 201
+  PASS  全圈窗口返回 2 个实测格（缺测行排除，0 保留）
+
+============================================================
+全部断言通过：63 项检查成功，0 失败
+BASE_URL=http://127.0.0.1:8080

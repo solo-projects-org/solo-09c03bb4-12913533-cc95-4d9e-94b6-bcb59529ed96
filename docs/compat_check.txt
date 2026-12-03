@@ -1,0 +1,21 @@
+# 兼容性通道复核（2026-12-02T19:25:54Z）
+## JSON 上传
+{"ok":true,"message":"CSV 已解析并发布为该 UTC 日的新版本","date":"2099-09-09","version":1,"version_id":8,"current":true,"source_filename":"json-upload.csv","content_sha256":"7ea982c60a70f743b93b5bf3d01f1d37f28e7387e8825f2f9832a17feb54207d","counts":{"raw_rows":2,"grid_cells":2,"measured":2,"missing":0},"published_at":"2026-12-02T19:25:54Z"}
+## 别名 GET /ice（west=359 span=2 -> [359,0]）
+{"mode":"snapshot","date":"2099-09-09","version":1,"version_id":8,"window":{"lat_min":79,"lat_max":80,"west":359,"span":2,"west_normalized":359,"east_end_exclusive":361,"longitude_count":2,"longitudes":[359,0]},"count":1,"cells":[{"lat":79,"lon":359,"concentration":0}],"receipt":"rcpt_syzOgc5fxrLkWRg7T8IysCB2si5GxvGN"}
+## 别名 GET /api/ice 状态码
+200
+## 别名 POST /api/v1/ingest
+{"ok":true,"message":"CSV 已解析并发布为该 UTC 日的新版本","date":"2099-09-10","version":1,"version_id":9,"current":true,"source_filename":"upload.csv","content_sha256":"5f6f92979ca2148fad53b0785385a89cd63893886f599af0b8c72ade689482c8","counts":{"raw_rows":1,"grid_cells":1,"measured":1,"missing":0},"published_at":"2026-12-02T19:25:54Z"}
+## /docs 与 openapi 路径数
+docs:200
+7 canonical paths
+
+## Docker Compose v2.32.4 解析校验（config，无需守护进程）
+docker compose config: EXIT 0（配置被 Compose 解析器接受并正确渲染）
+      context: /workspace
+      dockerfile: Dockerfile
+    container_name: sea-ice-cache-api
+        published: "8080"
+        source: ice-data
+    name: sea-ice-data
